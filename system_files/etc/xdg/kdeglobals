@@ -1,0 +1,10 @@
+# CR8OS desktop defaults for new users (each user can change these in System Settings)
+[General]
+AccentColor=76,141,255
+ColorScheme=BreezeDark
+
+[KDE]
+LookAndFeelPackage=org.kde.breezedark.desktop
+
+[Icons]
+Theme=breeze-dark
