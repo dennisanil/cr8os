@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# cr8: the CR8OS helper command.
+# Usage: cr8 <command>. Run "cr8 help" for the list.
+
+set -euo pipefail
+
+BLUE='\033[38;2;76;141;255m'
+GREY='\033[38;2;138;148;166m'
+BOLD='\033[1m'
+RESET='\033[0m'
+
+say() { printf "${BLUE}${BOLD}cr8${RESET} %s\n" "$*"; }
+
+need_root() {
+    if [[ ${EUID} -ne 0 ]]; then
+        exec sudo "$0" "$@"
+    fi
+}
+
+cmd_help() {
+    cat <<EOF
+$(printf "${BOLD}CR8OS${RESET} ${GREY}· Built to Cr8.${RESET}")
+
+Usage: cr8 <command>
+
+  info       Show system information
+  status     Show the current, staged and rollback system images
+  update     Download the newest CR8OS image (applied on next reboot)
+  rollback   Go back to the previous CR8OS image on next reboot
+  devbox     Create (or enter) a Fedora development container called "cr8-dev"
+  help       Show this help
+EOF
+}
+
+cmd_info() {
+    if command -v fastfetch >/dev/null 2>&1; then
+        fastfetch --logo /usr/share/pixmaps/cr8os-logo.svg --logo-type auto 2>/dev/null || fastfetch
+    else
+        . /etc/os-release
+        echo "${PRETTY_NAME}"
+        uname -r
+    fi
+}
+
+cmd_status() {
+    bootc status
+}
+
+cmd_update() {
+    need_root update
+    say "checking for a newer CR8OS image..."
+    bootc upgrade
+    say "done. Reboot to start the new version. If anything breaks, run: cr8 rollback"
+}
+
+cmd_rollback() {
+    need_root rollback
+    say "switching to the previous CR8OS image..."
+    bootc rollback
+    say "done. Reboot to start the previous version."
+}
+
+cmd_devbox() {
+    if ! distrobox list 2>/dev/null | grep -q ' cr8-dev '; then
+        say "creating the cr8-dev container (first time only)..."
+        distrobox create --yes --name cr8-dev --image registry.fedoraproject.org/fedora-toolbox:latest
+    fi
+    distrobox enter cr8-dev
+}
+
+case "${1:-help}" in
+    info) cmd_info ;;
+    status) cmd_status ;;
+    update) cmd_update ;;
+    rollback) cmd_rollback ;;
+    devbox) cmd_devbox ;;
+    help | -h | --help) cmd_help ;;
+    *)
+        echo "cr8: unknown command '$1'" >&2
+        cmd_help >&2
+        exit 1
+        ;;
+esac

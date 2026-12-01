@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Dennis Anilselvam"
+            }
+        ],
+        "Id": "CR8OS",
+        "License": "CC-BY-SA-4.0",
+        "Name": "CR8OS"
+    }
+}
