@@ -17,8 +17,9 @@ CR8OS is built on [Fedora Kinoite](https://fedoraproject.org/atomic-desktops/kin
 | Monitoring | btop, htop, nvtop, fastfetch |
 | Everyday apps | Firefox and the Flatpak app store (Discover) from the Kinoite base |
 | `cr8` command | `cr8 info`, `cr8 status`, `cr8 update`, `cr8 rollback`, `cr8 devbox` |
+| CR8 Assistant | Local AI helper: `cr8 ask`, `cr8 chat`, `cr8 doctor`, plus app-menu launchers |
 
-Coming next: the CR8 Assistant (a local AI that knows your system), one-click AI stacks, Lab Mode and project workspaces. See the [CR8OS Vision](https://claude.ai/artifact/YLBWw3kEeE59PLPkvdVJEF).
+Coming next: one-click AI stacks, Lab Mode and project workspaces. See the [CR8OS Vision](https://claude.ai/artifact/YLBWw3kEeE59PLPkvdVJEF).
 
 ## Try it in a virtual machine
 
@@ -44,13 +45,28 @@ cr8 rollback   Go back to the previous image on next reboot
 cr8 devbox     Create or enter a Fedora development container
 ```
 
+## CR8 Assistant
+
+A local AI helper that knows your system. It reads a snapshot of your CR8OS state (version, updates, disk, memory, failed services, recent errors) and answers in plain language. It runs entirely on your PC through [Ollama](https://ollama.com) in a Podman container, and it only suggests commands; it never runs them for you.
+
+```bash
+cr8 ai setup                          # one time: starts the AI engine and downloads qwen2.5:3b (~2 GB)
+cr8 ask "why is my disk almost full?" # one question
+cr8 chat                              # conversation (also: "CR8 Assistant" in the app menu)
+cr8 doctor                            # health check (also: "CR8 Doctor" in the app menu)
+cr8 ai model llama3.2:3b              # switch model
+cr8 ai stop                           # free the memory it uses
+```
+
+The default model is small enough to run on a 6-core CPU with 16 GB RAM. Larger models work on machines with more memory or a supported GPU.
+
 ## How the repo is organised
 
 | Path | Purpose |
 | --- | --- |
 | `Containerfile` | The image recipe: base image plus the build script |
 | `build_files/build.sh` | Installs packages and applies CR8OS branding |
-| `system_files/` | Files copied into the OS as-is (logo, wallpaper, KDE defaults, `cr8`) |
+| `system_files/` | Files copied into the OS as-is (logo, wallpaper, KDE defaults, `cr8`, the assistant) |
 | `disk_config/` | Settings for the installer ISO and VM disk images |
 | `.github/workflows/build.yml` | Builds and publishes the image to `ghcr.io/dennisanil/cr8os` on every push to `main` and daily |
 | `.github/workflows/build-disk.yml` | Builds the installer ISO and a VM disk on demand |

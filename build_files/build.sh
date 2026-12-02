@@ -75,4 +75,4 @@ done
 systemctl enable podman.socket
 
 ### 6. Make the cr8 command executable
-chmod 0755 /usr/bin/cr8
+chmod 0755 /usr/bin/cr8 /usr/libexec/cr8/assistant.py

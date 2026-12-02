@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CR8 Doctor
+GenericName=System health check
+Comment=Check your CR8OS system for problems with the local AI assistant
+Icon=cr8os-logo
+Exec=konsole --hold --hide-menubar -p tabtitle="CR8 Doctor" -e cr8 doctor
+Terminal=false
+Categories=System;Utility;
+Keywords=health;doctor;diagnose;cr8;
