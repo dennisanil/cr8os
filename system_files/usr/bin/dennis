@@ -1,0 +1,3 @@
+#!/usr/bin/bash
+# Dennis, the CR8OS assistant window. Running it again shows or hides the window.
+exec /usr/bin/python3 /usr/libexec/cr8/dennis_app.py "$@"

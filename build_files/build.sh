@@ -31,7 +31,10 @@ dnf5 install -y \
     papirus-icon-theme \
     rsms-inter-fonts \
     jetbrains-mono-fonts-all \
-    plymouth-plugin-script
+    plymouth-plugin-script \
+    python3-pyside6 \
+    whisper-cpp \
+    espeak-ng
 
 # Visual Studio Code from Microsoft's official repository
 rpm --import https://packages.microsoft.com/keys/microsoft.asc
@@ -95,4 +98,4 @@ fi
 systemctl enable podman.socket
 
 ### 8. Make the cr8 command executable
-chmod 0755 /usr/bin/cr8 /usr/libexec/cr8/assistant.py
+chmod 0755 /usr/bin/cr8 /usr/bin/dennis /usr/libexec/cr8/assistant.py /usr/libexec/cr8/dennis_app.py

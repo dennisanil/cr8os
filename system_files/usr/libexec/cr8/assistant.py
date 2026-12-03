@@ -3,8 +3,9 @@
 
 It collects a read-only snapshot of the system (version, update state,
 disk, memory, failed services, recent errors), sends it with your question
-to a local model served by Ollama, and streams the answer. It never runs
-commands for you; it only suggests them.
+to a local model served by Ollama (or, if you choose, Claude or OpenAI), and
+streams the answer. Dennis can also install apps and add web apps for you,
+but always asks first. The chat window is "dennis"; this is the terminal version.
 
 After each answer the conversation stays open until you say "thank you"
 (or "thanks", "bye", "exit").
@@ -19,13 +20,14 @@ The assistant's name and model can be set in ~/.config/cr8/assistant.conf:
     model=qwen2.5:3b
 """
 
-import json
 import os
 import shutil
 import subprocess
 import sys
 import urllib.error
 import urllib.request
+
+import dennis_engine as engine
 
 OLLAMA_URL = os.environ.get("CR8_OLLAMA_URL", "http://127.0.0.1:11434")
 CONFIG_FILE = os.path.join(
@@ -53,6 +55,7 @@ About CR8OS:
 - Containers: Podman, podman-compose and Distrobox are installed. VS Code is installed.
 
 How to answer:
+- Answer the user's actual question. The snapshot is background; do not recite it unless it is relevant.
 - Use the SYSTEM SNAPSHOT below to ground your answer. Quote the relevant numbers or error lines.
 - Be short and practical: the likely cause first, then numbered steps.
 - Put any command in a code block. Mark commands that change the system or need sudo.
@@ -145,61 +148,26 @@ def snapshot(deep=False):
     return "\n\n".join(f"## {title}\n{body}" for title, body in sections)
 
 
-def ollama_available():
-    try:
-        with urllib.request.urlopen(f"{OLLAMA_URL}/api/tags", timeout=3) as resp:
-            tags = json.load(resp)
-        return [m.get("name", "") for m in tags.get("models", [])]
-    except (urllib.error.URLError, OSError, ValueError):
-        return None
-
-
-def stream_chat(model, messages):
-    """Send messages to Ollama and print the reply as it streams. Returns the full reply text."""
-    body = json.dumps({"model": model, "messages": messages, "stream": True}).encode()
-    req = urllib.request.Request(
-        f"{OLLAMA_URL}/api/chat", data=body, headers={"Content-Type": "application/json"}
-    )
-    reply = []
-    try:
-        with urllib.request.urlopen(req, timeout=600) as resp:
-            for raw in resp:
-                if not raw.strip():
-                    continue
-                chunk = json.loads(raw)
-                if "error" in chunk:
-                    raise RuntimeError(chunk["error"])
-                piece = chunk.get("message", {}).get("content", "")
-                if piece:
-                    reply.append(piece)
-                    sys.stdout.write(piece)
-                    sys.stdout.flush()
-                if chunk.get("done"):
-                    break
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")
-        raise RuntimeError(f"Ollama returned {exc.code}: {detail}") from exc
-    print()
-    return "".join(reply)
-
-
-def preflight(model):
-    models = ollama_available()
-    if models is None:
-        print(
-            color("CR8 Assistant isn't running yet.", BOLD)
-            + "\nSet it up once with:  cr8 ai setup",
-            file=sys.stderr,
-        )
-        return False
-    if not any(m == model or m.split(":")[0] == model for m in models):
-        print(
-            color(f"The model '{model}' isn't downloaded yet.", BOLD)
-            + f"\nDownload it with:  cr8 ai setup   (or: cr8 ai model {model})",
-            file=sys.stderr,
-        )
+def preflight(provider):
+    problem = engine.provider_problem(provider)
+    if problem:
+        print(color(problem, BOLD), file=sys.stderr)
         return False
     return True
+
+
+def confirm_in_terminal(name, args):
+    question = engine.actions.describe(name, args)
+    try:
+        reply = input(color(f"\n{question}? [y/N] ", BOLD)).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return False
+    return reply in {"y", "yes"}
+
+
+def show_action(text, progress=False):
+    if not progress:
+        print(color(f"\n  · {text}", GREY))
 
 
 def base_messages(deep=False):
@@ -212,21 +180,26 @@ def label(name):
     return color(f"{name} › ", BLUE + BOLD)
 
 
-def answer(model, messages, name):
+def answer(provider, messages, name):
     """Print the assistant's reply to the last user message and record it. False on error."""
     print(label(name), end="", flush=True)
+
+    def out(piece):
+        sys.stdout.write(piece)
+        sys.stdout.flush()
+
     try:
-        reply = stream_chat(model, messages)
-    except (RuntimeError, urllib.error.URLError, OSError) as exc:
+        reply = engine.run_turn(provider, messages[0]["content"], messages[1:], out, confirm_in_terminal, show_action)
+    except Exception as exc:  # network, API and model errors all end up here
         print(f"\n(error talking to the model: {exc})")
         messages.pop()
         return False
     messages.append({"role": "assistant", "content": reply})
-    print()
+    print("\n")
     return True
 
 
-def converse(model, messages, name):
+def converse(provider, messages, name):
     """Keep the conversation open until the user says thank you (or exits)."""
     print(color('Ask a follow-up, or say "thank you" to finish.', GREY))
     while True:
@@ -244,24 +217,29 @@ def converse(model, messages, name):
             messages[0] = base_messages()[0]
             continue
         messages.append({"role": "user", "content": question})
-        answer(model, messages, name)
+        answer(provider, messages, name)
+
+
+def where(provider):
+    model = engine.model_for(provider)
+    return f"{model}, runs locally" if provider == "local" else f"{model}, cloud"
 
 
 def cmd_ask(question):
-    model, name = load_model(), load_name()
-    if not preflight(model):
+    provider, name = engine.current_provider(), load_name()
+    if not preflight(provider):
         return 1
     messages = base_messages() + [{"role": "user", "content": question}]
-    print(color(name, BLUE + BOLD), color(f"· CR8 Assistant ({model}, runs locally)", GREY))
-    answer(model, messages, name)
+    print(color(name, BLUE + BOLD), color(f"· CR8 Assistant ({where(provider)})", GREY))
+    answer(provider, messages, name)
     if not sys.stdin.isatty():
         return 0
-    return converse(model, messages, name)
+    return converse(provider, messages, name)
 
 
 def cmd_doctor():
-    model = load_model()
-    if not preflight(model):
+    provider = engine.current_provider()
+    if not preflight(provider):
         return 1
     messages = base_messages(deep=True) + [
         {
@@ -274,24 +252,24 @@ def cmd_doctor():
         }
     ]
     name = load_name()
-    print(color(f"{name} · health check", BLUE + BOLD), color(f"({model})", GREY))
-    answer(model, messages, name)
+    print(color(f"{name} · health check", BLUE + BOLD), color(f"({where(provider)})", GREY))
+    answer(provider, messages, name)
     if not sys.stdin.isatty():
         return 0
-    return converse(model, messages, name)
+    return converse(provider, messages, name)
 
 
 def cmd_chat():
-    model, name = load_model(), load_name()
-    if not preflight(model):
+    provider, name = engine.current_provider(), load_name()
+    if not preflight(provider):
         return 1
     messages = base_messages()
     print(
         color(f"Hi, I'm {name}", BLUE + BOLD)
-        + color(f"  · CR8 Assistant ({model}, runs locally on this PC)", GREY)
+        + color(f"  · CR8 Assistant ({where(provider)})", GREY)
         + "\nAsk me anything about your system. Say 'refresh' to re-read system state."
     )
-    return converse(model, messages, name)
+    return converse(provider, messages, name)
 
 
 def main(argv):
