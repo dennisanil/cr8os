@@ -1,15 +1,22 @@
 #!/usr/bin/python3
-"""CR8 Assistant: a local AI helper that knows your CR8OS system.
+"""CR8 Assistant ("Dennis" by default): a local AI helper that knows your CR8OS system.
 
 It collects a read-only snapshot of the system (version, update state,
 disk, memory, failed services, recent errors), sends it with your question
 to a local model served by Ollama, and streams the answer. It never runs
 commands for you; it only suggests them.
 
+After each answer the conversation stays open until you say "thank you"
+(or "thanks", "bye", "exit").
+
 Usage:
     assistant.py ask "why is my disk full?"
     assistant.py chat
     assistant.py doctor
+
+The assistant's name and model can be set in ~/.config/cr8/assistant.conf:
+    name=Dennis
+    model=qwen2.5:3b
 """
 
 import json
@@ -25,13 +32,16 @@ CONFIG_FILE = os.path.join(
     os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "cr8", "assistant.conf"
 )
 DEFAULT_MODEL = "qwen2.5:3b"
+DEFAULT_NAME = "Dennis"
+GOODBYES = {"thank you", "thankyou", "thanks", "thank u", "thx", "ty", "bye", "goodbye", "exit", "quit", "q"}
 
 BLUE = "\033[38;2;76;141;255m"
 GREY = "\033[38;2;138;148;166m"
 BOLD = "\033[1m"
 RESET = "\033[0m"
 
-SYSTEM_PROMPT = """You are CR8 Assistant, the built-in helper of CR8OS (also called CreightOS).
+SYSTEM_PROMPT = """Your name is {name}. You are the built-in assistant of CR8OS (also called CreightOS).
+If asked who you are, say you are {name}, the CR8OS assistant, running locally on this PC.
 
 About CR8OS:
 - A Linux desktop for engineers, scientists and AI developers, built on Fedora Kinoite with KDE Plasma.
@@ -54,19 +64,30 @@ def color(text, code):
     return f"{code}{text}{RESET}" if sys.stdout.isatty() else text
 
 
-def load_model():
-    model = os.environ.get("CR8_MODEL")
-    if model:
-        return model
+def read_config():
+    conf = {}
     try:
         with open(CONFIG_FILE, encoding="utf-8") as fh:
             for line in fh:
                 key, _, value = line.strip().partition("=")
-                if key.strip() == "model" and value.strip():
-                    return value.strip()
+                if key.strip() and value.strip():
+                    conf[key.strip()] = value.strip()
     except OSError:
         pass
-    return DEFAULT_MODEL
+    return conf
+
+
+def load_model():
+    return os.environ.get("CR8_MODEL") or read_config().get("model") or DEFAULT_MODEL
+
+
+def load_name():
+    return os.environ.get("CR8_ASSISTANT_NAME") or read_config().get("name") or DEFAULT_NAME
+
+
+def is_goodbye(text):
+    words = text.lower().strip(" .!?,").replace("’", "'")
+    return words in GOODBYES or words.startswith(("thank you", "thanks"))
 
 
 def run(cmd, limit=3000):
@@ -183,17 +204,59 @@ def preflight(model):
 
 def base_messages(deep=False):
     print(color("Reading system state...", GREY), file=sys.stderr)
-    return [{"role": "system", "content": SYSTEM_PROMPT + "\n\nSYSTEM SNAPSHOT:\n" + snapshot(deep)}]
+    prompt = SYSTEM_PROMPT.format(name=load_name())
+    return [{"role": "system", "content": prompt + "\n\nSYSTEM SNAPSHOT:\n" + snapshot(deep)}]
+
+
+def label(name):
+    return color(f"{name} › ", BLUE + BOLD)
+
+
+def answer(model, messages, name):
+    """Print the assistant's reply to the last user message and record it. False on error."""
+    print(label(name), end="", flush=True)
+    try:
+        reply = stream_chat(model, messages)
+    except (RuntimeError, urllib.error.URLError, OSError) as exc:
+        print(f"\n(error talking to the model: {exc})")
+        messages.pop()
+        return False
+    messages.append({"role": "assistant", "content": reply})
+    print()
+    return True
+
+
+def converse(model, messages, name):
+    """Keep the conversation open until the user says thank you (or exits)."""
+    print(color('Ask a follow-up, or say "thank you" to finish.', GREY))
+    while True:
+        try:
+            question = input(color("you › ", BLUE + BOLD)).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if not question:
+            continue
+        if is_goodbye(question):
+            print(label(name) + "You're welcome! Built to Cr8. 👋")
+            return 0
+        if question.lower() == "refresh":
+            messages[0] = base_messages()[0]
+            continue
+        messages.append({"role": "user", "content": question})
+        answer(model, messages, name)
 
 
 def cmd_ask(question):
-    model = load_model()
+    model, name = load_model(), load_name()
     if not preflight(model):
         return 1
     messages = base_messages() + [{"role": "user", "content": question}]
-    print(color("cr8 assistant", BLUE + BOLD), color(f"({model})", GREY))
-    stream_chat(model, messages)
-    return 0
+    print(color(name, BLUE + BOLD), color(f"· CR8 Assistant ({model}, runs locally)", GREY))
+    answer(model, messages, name)
+    if not sys.stdin.isatty():
+        return 0
+    return converse(model, messages, name)
 
 
 def cmd_doctor():
@@ -210,44 +273,25 @@ def cmd_doctor():
             ),
         }
     ]
-    print(color("cr8 doctor", BLUE + BOLD), color(f"({model})", GREY))
-    stream_chat(model, messages)
-    return 0
+    name = load_name()
+    print(color(f"{name} · health check", BLUE + BOLD), color(f"({model})", GREY))
+    answer(model, messages, name)
+    if not sys.stdin.isatty():
+        return 0
+    return converse(model, messages, name)
 
 
 def cmd_chat():
-    model = load_model()
+    model, name = load_model(), load_name()
     if not preflight(model):
         return 1
     messages = base_messages()
     print(
-        color("CR8 Assistant", BLUE + BOLD)
-        + color(f"  ({model}, runs locally on this PC)", GREY)
-        + "\nAsk anything about your system. Type 'exit' to quit, 'refresh' to re-read system state.\n"
+        color(f"Hi, I'm {name}", BLUE + BOLD)
+        + color(f"  · CR8 Assistant ({model}, runs locally on this PC)", GREY)
+        + "\nAsk me anything about your system. Say 'refresh' to re-read system state."
     )
-    while True:
-        try:
-            question = input(color("you › ", BLUE + BOLD)).strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return 0
-        if not question:
-            continue
-        if question.lower() in {"exit", "quit", "q"}:
-            return 0
-        if question.lower() == "refresh":
-            messages = base_messages() + messages[1:]
-            continue
-        messages.append({"role": "user", "content": question})
-        print(color("cr8 › ", BLUE + BOLD), end="", flush=True)
-        try:
-            answer = stream_chat(model, messages)
-        except (RuntimeError, urllib.error.URLError, OSError) as exc:
-            print(f"\n(error talking to the model: {exc})")
-            messages.pop()
-            continue
-        messages.append({"role": "assistant", "content": answer})
-        print()
+    return converse(model, messages, name)
 
 
 def main(argv):

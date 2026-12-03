@@ -47,7 +47,7 @@ cr8 devbox     Create or enter a Fedora development container
 
 ## CR8 Assistant
 
-A local AI helper that knows your system. It reads a snapshot of your CR8OS state (version, updates, disk, memory, failed services, recent errors) and answers in plain language. It runs entirely on your PC through [Ollama](https://ollama.com) in a Podman container, and it only suggests commands; it never runs them for you.
+A local AI helper, named **Dennis** by default, that knows your system. After each answer it stays open for follow-up questions until you say "thank you". It reads a snapshot of your CR8OS state (version, updates, disk, memory, failed services, recent errors) and answers in plain language. It runs entirely on your PC through [Ollama](https://ollama.com) in a Podman container, and it only suggests commands; it never runs them for you.
 
 ```bash
 cr8 ai setup                          # one time: starts the AI engine and downloads qwen2.5:3b (~2 GB)
@@ -57,6 +57,8 @@ cr8 doctor                            # health check (also: "CR8 Doctor" in the 
 cr8 ai model llama3.2:3b              # switch model
 cr8 ai stop                           # free the memory it uses
 ```
+
+To rename the assistant, add `name=YourName` to `~/.config/cr8/assistant.conf`.
 
 The default model is small enough to run on a 6-core CPU with 16 GB RAM. Larger models work on machines with more memory or a supported GPU.
 
