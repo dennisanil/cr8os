@@ -28,6 +28,16 @@ Usage: cr8 <command>
   update     Download the newest CR8OS image (applied on next reboot)
   rollback   Go back to the previous CR8OS image on next reboot
   devbox     Create (or enter) a Fedora development container called "cr8-dev"
+
+CR8 Assistant (local AI, runs on this PC):
+  ask "..."        Ask a question about your system
+  chat             Start a conversation with the assistant
+  doctor           Run an AI health check of your system
+  ai setup         One-time setup: start the AI engine and download the model
+  ai status        Show whether the AI engine is running and which models are downloaded
+  ai model <name>  Download and switch to another model (e.g. llama3.2:3b)
+  ai stop          Stop the AI engine (frees memory)
+
   help       Show this help
 EOF
 }
@@ -68,12 +78,96 @@ cmd_devbox() {
     distrobox enter cr8-dev
 }
 
+ASSISTANT=/usr/libexec/cr8/assistant.py
+AI_UNIT_SRC=/usr/share/cr8/cr8-ollama.container
+AI_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
+AI_CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cr8"
+AI_URL="${CR8_OLLAMA_URL:-http://127.0.0.1:11434}"
+DEFAULT_MODEL="qwen2.5:3b"
+
+ai_model() {
+    if [[ -n "${CR8_MODEL:-}" ]]; then
+        echo "${CR8_MODEL}"
+    elif [[ -f "${AI_CONF_DIR}/assistant.conf" ]] && grep -q '^model=' "${AI_CONF_DIR}/assistant.conf"; then
+        sed -n 's/^model=//p' "${AI_CONF_DIR}/assistant.conf" | head -n 1
+    else
+        echo "${DEFAULT_MODEL}"
+    fi
+}
+
+ai_wait() {
+    for _ in $(seq 1 120); do
+        curl -fsS "${AI_URL}/api/tags" >/dev/null 2>&1 && return 0
+        sleep 2
+    done
+    return 1
+}
+
+ai_pull() {
+    say "downloading model $1 (about 2 GB, first time only)..."
+    podman exec cr8-ollama ollama pull "$1"
+}
+
+cmd_ai() {
+    if [[ ${EUID} -eq 0 ]]; then
+        echo "cr8 ai: run this as your normal user, not with sudo" >&2
+        exit 1
+    fi
+    case "${1:-status}" in
+        setup)
+            mkdir -p "${AI_UNIT_DIR}" "${AI_CONF_DIR}"
+            install -m 0644 "${AI_UNIT_SRC}" "${AI_UNIT_DIR}/cr8-ollama.container"
+            [[ -f "${AI_CONF_DIR}/assistant.conf" ]] || echo "model=${DEFAULT_MODEL}" >"${AI_CONF_DIR}/assistant.conf"
+            say "starting the AI engine (the first start downloads it, this can take a few minutes)..."
+            systemctl --user daemon-reload
+            systemctl --user start cr8-ollama.service
+            if ! ai_wait; then
+                echo "cr8 ai: the engine did not start. See: journalctl --user -u cr8-ollama" >&2
+                exit 1
+            fi
+            ai_pull "$(ai_model)"
+            say 'ready. Try: cr8 ask "how much disk space do I have?"'
+            ;;
+        status)
+            if curl -fsS "${AI_URL}/api/tags" >/dev/null 2>&1; then
+                say "AI engine is running. Current model: $(ai_model)"
+                podman exec cr8-ollama ollama list 2>/dev/null || true
+            else
+                say "AI engine is not running. Set it up with: cr8 ai setup"
+            fi
+            ;;
+        model)
+            if [[ -z "${2:-}" ]]; then
+                echo "Usage: cr8 ai model <name>   (current: $(ai_model))" >&2
+                exit 1
+            fi
+            mkdir -p "${AI_CONF_DIR}"
+            ai_pull "$2"
+            echo "model=$2" >"${AI_CONF_DIR}/assistant.conf"
+            say "now using $2"
+            ;;
+        stop)
+            systemctl --user stop cr8-ollama.service
+            say "AI engine stopped. Start it again with: cr8 ai setup"
+            ;;
+        *)
+            echo "cr8 ai: unknown command '${1}'. Use: setup, status, model, stop" >&2
+            exit 1
+            ;;
+    esac
+}
+
 case "${1:-help}" in
     info) cmd_info ;;
     status) cmd_status ;;
     update) cmd_update ;;
     rollback) cmd_rollback ;;
     devbox) cmd_devbox ;;
+    ask | chat | doctor) exec python3 "${ASSISTANT}" "$@" ;;
+    ai)
+        shift
+        cmd_ai "$@"
+        ;;
     help | -h | --help) cmd_help ;;
     *)
         echo "cr8: unknown command '$1'" >&2

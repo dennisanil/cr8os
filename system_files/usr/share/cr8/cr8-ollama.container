@@ -1,0 +1,22 @@
+# CR8 Assistant AI engine: Ollama in a rootless Podman container.
+# "cr8 ai setup" copies this file to ~/.config/containers/systemd/ and starts it.
+[Unit]
+Description=CR8 Assistant AI engine (Ollama)
+After=network-online.target
+
+[Container]
+Image=docker.io/ollama/ollama:latest
+ContainerName=cr8-ollama
+# Only reachable from this PC
+PublishPort=127.0.0.1:11434:11434
+# Downloaded models are kept in a named volume
+Volume=cr8-ollama-models:/root/.ollama
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+# The first start downloads the engine image
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target
