@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=CR8 Assistant
-GenericName=System assistant
+Name=Dennis (CR8 Assistant)
+GenericName=CR8 Assistant
 Comment=Ask questions about your CR8OS system, answered by a local AI
 Icon=cr8os-logo
-Exec=konsole --hide-menubar -p tabtitle="CR8 Assistant" -e cr8 chat
+Exec=konsole --hide-menubar -p tabtitle="Dennis" -e cr8 chat
 Terminal=false
 Categories=System;Utility;
-Keywords=ai;assistant;help;cr8;
+Keywords=ai;assistant;help;cr8;dennis;
