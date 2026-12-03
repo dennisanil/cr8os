@@ -2,7 +2,7 @@
 
 Speech to text uses whisper.cpp (installed in CR8OS) with a model that
 `cr8 ai voice` downloads once. Spoken answers use Piper (natural voice,
-installed by `cr8 ai voice`) and fall back to eSpeak NG. Audio goes
+its standalone build is downloaded by `cr8 ai voice`) and fall back to eSpeak NG. Audio goes
 through PipeWire (pw-record / pw-play). Nothing leaves the PC.
 """
 
@@ -16,9 +16,8 @@ import tempfile
 DATA_HOME = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
 VOICE_DIR = os.path.join(DATA_HOME, "cr8", "voice")
 WHISPER_MODEL = os.path.join(VOICE_DIR, "ggml-base.en.bin")
-PIPER_PYTHON = os.path.join(VOICE_DIR, "piper-venv", "bin", "python3")
+PIPER_BIN = os.path.join(VOICE_DIR, "piper", "piper")
 PIPER_VOICE = os.path.join(VOICE_DIR, "en_US-lessac-medium.onnx")
-TTS_HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dennis_tts.py")
 
 
 def whisper_binary():
@@ -42,7 +41,7 @@ def can_listen():
 
 
 def piper_ready():
-    return os.path.exists(PIPER_PYTHON) and os.path.exists(PIPER_VOICE)
+    return os.access(PIPER_BIN, os.X_OK) and os.path.exists(PIPER_VOICE)
 
 
 def can_speak():
@@ -123,7 +122,13 @@ def speak(markdown):
     os.close(fd)
     made = False
     if piper_ready():
-        res = subprocess.run([PIPER_PYTHON, TTS_HELPER, PIPER_VOICE, wav], input=text, text=True, capture_output=True, timeout=120)
+        res = subprocess.run(
+            [PIPER_BIN, "--model", PIPER_VOICE, "--output_file", wav],
+            input=text,
+            text=True,
+            capture_output=True,
+            timeout=120,
+        )
         made = res.returncode == 0
     if not made and shutil.which("espeak-ng"):
         res = subprocess.run(["espeak-ng", "-s", "165", "-w", wav, text], capture_output=True, timeout=60)

@@ -89,6 +89,7 @@ AI_URL="${CR8_OLLAMA_URL:-http://127.0.0.1:11434}"
 DEFAULT_MODEL="qwen2.5:3b"
 AI_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/cr8"
 WHISPER_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin"
+PIPER_RELEASE="https://github.com/rhasspy/piper/releases/download/2023.11.14-2"
 PIPER_VOICE_URL="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx"
 
 set_conf() {
@@ -108,11 +109,20 @@ ai_voice() {
         mv "${dir}/ggml-base.en.bin.part" "${dir}/ggml-base.en.bin"
     fi
     say "installing the Piper voice (natural speech)..."
-    if python3 -m venv "${dir}/piper-venv" && "${dir}/piper-venv/bin/pip" install --quiet --upgrade piper-tts; then
-        for ext in onnx onnx.json; do
-            [[ -s "${dir}/en_US-lessac-medium.${ext}" ]] ||
-                curl -fL --progress-bar -o "${dir}/en_US-lessac-medium.${ext}" "${PIPER_VOICE_URL%.onnx}.${ext}"
-        done
+    # Standalone Piper build: no Python needed, so it works with any Python version
+    local arch
+    arch="$(uname -m)"
+    if [[ ! -x "${dir}/piper/piper" ]] &&
+        curl -fL --progress-bar -o "${dir}/piper.tar.gz" "${PIPER_RELEASE}/piper_linux_${arch}.tar.gz"; then
+        tar -xzf "${dir}/piper.tar.gz" -C "${dir}" && rm -f "${dir}/piper.tar.gz"
+    fi
+    rm -rf "${dir}/piper-venv"
+    for ext in onnx onnx.json; do
+        [[ -s "${dir}/en_US-lessac-medium.${ext}" ]] ||
+            curl -fL --progress-bar -o "${dir}/en_US-lessac-medium.${ext}" "${PIPER_VOICE_URL%.onnx}.${ext}" || true
+    done
+    if [[ -x "${dir}/piper/piper" && -s "${dir}/en_US-lessac-medium.onnx" ]]; then
+        say "Piper voice installed."
     else
         say "Piper could not be installed; Dennis will speak with the eSpeak voice instead."
     fi
