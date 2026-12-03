@@ -17,7 +17,7 @@ CR8OS is built on [Fedora Kinoite](https://fedoraproject.org/atomic-desktops/kin
 | Monitoring | btop, htop, nvtop, fastfetch |
 | Everyday apps | Firefox and the Flatpak app store (Discover) from the Kinoite base |
 | `cr8` command | `cr8 info`, `cr8 status`, `cr8 update`, `cr8 rollback`, `cr8 devbox` |
-| CR8 Assistant | Local AI helper: `cr8 ask`, `cr8 chat`, `cr8 doctor`, plus app-menu launchers |
+| Dennis (assistant) | Chat window on **Meta+Space** and in the dock, installs apps for you, voice, local or cloud AI. Also `cr8 ask`, `cr8 chat`, `cr8 doctor` |
 
 Coming next: one-click AI stacks, Lab Mode and project workspaces. See the [CR8OS Vision](https://claude.ai/artifact/YLBWw3kEeE59PLPkvdVJEF).
 
@@ -45,22 +45,30 @@ cr8 rollback   Go back to the previous image on next reboot
 cr8 devbox     Create or enter a Fedora development container
 ```
 
-## CR8 Assistant
+## Dennis, the CR8OS assistant
 
-A local AI helper, named **Dennis** by default, that knows your system. After each answer it stays open for follow-up questions until you say "thank you". It reads a snapshot of your CR8OS state (version, updates, disk, memory, failed services, recent errors) and answers in plain language. It runs entirely on your PC through [Ollama](https://ollama.com) in a Podman container, and it only suggests commands; it never runs them for you.
+Dennis is the built-in AI assistant. Press **Meta+Space** anywhere (or click Dennis in the dock) to open the chat window; press it again to hide it.
+
+- **Knows your PC.** Each chat starts from a snapshot of your CR8OS state (version, updates, disk, memory, failed services, recent errors).
+- **Does things, with your OK.** Ask it to install an app and it finds it on Flathub and shows an **Install** button. For services with no Linux app (Claude, ChatGPT and so on) it can add the website to your launcher. Commands in answers have **Copy** and **Run in Konsole** buttons, and nothing runs without your click.
+- **Voice.** Click the microphone to talk and the speaker to hear answers. Speech recognition (whisper.cpp) and the voice (Piper) run offline.
+- **Local or cloud.** By default it runs on your PC through [Ollama](https://ollama.com), private and free. You can switch a chat to Claude (Anthropic) or OpenAI with your own API key; the window always shows which one is answering.
+- **History.** Past chats are listed in the sidebar and stored in `~/.local/share/cr8/dennis/`.
 
 ```bash
-cr8 ai setup                          # one time: starts the AI engine and downloads qwen2.5:3b (~2 GB)
-cr8 ask "why is my disk almost full?" # one question
-cr8 chat                              # conversation (also: "CR8 Assistant" in the app menu)
+cr8 ai setup                          # one time: starts the local AI engine and downloads qwen2.5:3b (~2 GB)
+cr8 ai voice                          # one time: offline speech (~200 MB)
+cr8 ai cloud                          # one time: Anthropic and OpenAI connectors; then add a key in Dennis → Settings
+dennis                                # open the window (same as Meta+Space)
+cr8 ask "why is my disk almost full?" # ask in the terminal
+cr8 chat                              # chat in the terminal
 cr8 doctor                            # health check (also: "CR8 Doctor" in the app menu)
-cr8 ai model llama3.2:3b              # switch model
-cr8 ai stop                           # free the memory it uses
+cr8 ai model llama3.2:3b              # switch the local model
 ```
 
-To rename the assistant, add `name=YourName` to `~/.config/cr8/assistant.conf`.
+Cloud models need an **API key** from [console.anthropic.com](https://console.anthropic.com) or [platform.openai.com](https://platform.openai.com). API use is billed per request and is separate from a Claude Pro or ChatGPT Plus subscription. Keys are stored only on your PC (`~/.config/cr8/cloud-keys.json`, readable only by you).
 
-The default model is small enough to run on a 6-core CPU with 16 GB RAM. Larger models work on machines with more memory or a supported GPU.
+The default local model runs on a 6-core CPU with 16 GB RAM. Larger models work on machines with more memory or a supported GPU.
 
 ## How the repo is organised
 

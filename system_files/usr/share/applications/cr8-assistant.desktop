@@ -1,10 +1,17 @@
 [Desktop Entry]
 Type=Application
-Name=Dennis (CR8 Assistant)
-GenericName=CR8 Assistant
-Comment=Ask questions about your CR8OS system, answered by a local AI
+Name=Dennis
+GenericName=AI Assistant
+Comment=Your CR8OS assistant: ask about your PC, install apps, talk by voice
 Icon=cr8os-logo
-Exec=konsole --hide-menubar -p tabtitle="Dennis" -e cr8 chat
+Exec=dennis
 Terminal=false
 Categories=System;Utility;
-Keywords=ai;assistant;help;cr8;dennis;
+Keywords=ai;assistant;help;cr8;dennis;chat;claude;openai;voice;
+StartupWMClass=cr8-assistant
+X-KDE-Shortcuts=Meta+Space
+Actions=terminal;
+
+[Desktop Action terminal]
+Name=Chat in the terminal
+Exec=konsole --hide-menubar -p tabtitle=Dennis -e cr8 chat

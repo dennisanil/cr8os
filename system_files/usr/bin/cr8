@@ -29,14 +29,17 @@ Usage: cr8 <command>
   rollback   Go back to the previous CR8OS image on next reboot
   devbox     Create (or enter) a Fedora development container called "cr8-dev"
 
-CR8 Assistant (local AI, runs on this PC):
-  ask "..."        Ask a question about your system
-  chat             Start a conversation with the assistant
+Dennis, the CR8OS assistant (press Meta+Space, or run "dennis"):
+  dennis           Open the Dennis window
+  ask "..."        Ask Dennis a question in the terminal
+  chat             Chat with Dennis in the terminal
   doctor           Run an AI health check of your system
-  ai setup         One-time setup: start the AI engine and download the model
+  ai setup         One-time setup: start the local AI engine and download the model
   ai status        Show whether the AI engine is running and which models are downloaded
-  ai model <name>  Download and switch to another model (e.g. llama3.2:3b)
-  ai stop          Stop the AI engine (frees memory)
+  ai model <name>  Download and switch to another local model (e.g. llama3.2:3b)
+  ai voice         One-time setup for talking to Dennis (offline speech, about 200 MB)
+  ai cloud         One-time setup for Claude (Anthropic) and OpenAI models
+  ai stop          Stop the local AI engine (frees memory)
 
   help       Show this help
 EOF
@@ -84,6 +87,46 @@ AI_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
 AI_CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cr8"
 AI_URL="${CR8_OLLAMA_URL:-http://127.0.0.1:11434}"
 DEFAULT_MODEL="qwen2.5:3b"
+AI_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/cr8"
+WHISPER_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin"
+PIPER_VOICE_URL="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx"
+
+set_conf() {
+    # set_conf key value: update one line of assistant.conf, keeping the others
+    mkdir -p "${AI_CONF_DIR}"
+    touch "${AI_CONF_DIR}/assistant.conf"
+    sed -i "/^$1=/d" "${AI_CONF_DIR}/assistant.conf"
+    echo "$1=$2" >>"${AI_CONF_DIR}/assistant.conf"
+}
+
+ai_voice() {
+    local dir="${AI_DATA_DIR}/voice"
+    mkdir -p "${dir}"
+    if [[ ! -s "${dir}/ggml-base.en.bin" ]]; then
+        say "downloading the speech recognition model (about 150 MB)..."
+        curl -fL --progress-bar -o "${dir}/ggml-base.en.bin.part" "${WHISPER_URL}"
+        mv "${dir}/ggml-base.en.bin.part" "${dir}/ggml-base.en.bin"
+    fi
+    say "installing the Piper voice (natural speech)..."
+    if python3 -m venv "${dir}/piper-venv" && "${dir}/piper-venv/bin/pip" install --quiet --upgrade piper-tts; then
+        for ext in onnx onnx.json; do
+            [[ -s "${dir}/en_US-lessac-medium.${ext}" ]] ||
+                curl -fL --progress-bar -o "${dir}/en_US-lessac-medium.${ext}" "${PIPER_VOICE_URL%.onnx}.${ext}"
+        done
+    else
+        say "Piper could not be installed; Dennis will speak with the eSpeak voice instead."
+    fi
+    say 'voice ready. In Dennis, click the microphone to talk, or the speaker to hear answers.'
+}
+
+ai_cloud() {
+    local venv="${AI_DATA_DIR}/cloud-venv"
+    say "installing the Anthropic and OpenAI connectors..."
+    python3 -m venv "${venv}"
+    "${venv}/bin/pip" install --quiet --upgrade anthropic openai
+    say "done. Open Dennis → Settings, paste your API key, and pick Claude or OpenAI."
+    say "Keys: console.anthropic.com (Anthropic) or platform.openai.com (OpenAI). API use is billed separately from Claude Pro or ChatGPT Plus."
+}
 
 ai_model() {
     if [[ -n "${CR8_MODEL:-}" ]]; then
@@ -141,17 +184,18 @@ cmd_ai() {
                 echo "Usage: cr8 ai model <name>   (current: $(ai_model))" >&2
                 exit 1
             fi
-            mkdir -p "${AI_CONF_DIR}"
             ai_pull "$2"
-            echo "model=$2" >"${AI_CONF_DIR}/assistant.conf"
+            set_conf model "$2"
             say "now using $2"
             ;;
+        voice) ai_voice ;;
+        cloud) ai_cloud ;;
         stop)
             systemctl --user stop cr8-ollama.service
             say "AI engine stopped. Start it again with: cr8 ai setup"
             ;;
         *)
-            echo "cr8 ai: unknown command '${1}'. Use: setup, status, model, stop" >&2
+            echo "cr8 ai: unknown command '${1}'. Use: setup, status, model, voice, cloud, stop" >&2
             exit 1
             ;;
     esac
@@ -164,6 +208,7 @@ case "${1:-help}" in
     rollback) cmd_rollback ;;
     devbox) cmd_devbox ;;
     ask | chat | doctor) exec python3 "${ASSISTANT}" "$@" ;;
+    dennis) exec /usr/bin/dennis ;;
     ai)
         shift
         cmd_ai "$@"
