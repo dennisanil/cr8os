@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Dennis Anilselvam"
+            }
+        ],
+        "Category": "",
+        "Description": "CR8OS: midnight and Cr8 Blue, with a centred dock. Built to Cr8.",
+        "Id": "org.cr8os.desktop",
+        "License": "Apache-2.0",
+        "Name": "CR8OS",
+        "Version": "0.2",
+        "Website": "https://github.com/dennisanil/cr8os"
+    },
+    "X-Plasma-APIVersion": "2"
+}

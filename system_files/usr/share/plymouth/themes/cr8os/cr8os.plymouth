@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=CR8OS
+Description=CR8OS boot splash: the block-built 8 on midnight
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/cr8os
+ScriptFile=/usr/share/plymouth/themes/cr8os/cr8os.script

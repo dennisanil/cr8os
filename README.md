@@ -10,7 +10,7 @@ CR8OS is built on [Fedora Kinoite](https://fedoraproject.org/atomic-desktops/kin
 
 | Area | Included |
 | --- | --- |
-| Desktop | KDE Plasma, dark theme, Cr8 Blue accent, CR8OS wallpaper and logo |
+| Desktop | KDE Plasma with the CR8OS look: own colour scheme (Cr8 Blue accent), centred floating dock, Papirus icons, Inter and JetBrains Mono fonts, CR8OS boot splash, login splash, wallpaper and Konsole theme |
 | Developer tools | VS Code, Git, Git LFS, GitHub CLI, GCC, Make, CMake, Neovim, tmux |
 | Python and science | Python 3 with pip and virtualenv |
 | Containers | Podman, podman-compose, Distrobox |
