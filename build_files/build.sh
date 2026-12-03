@@ -27,7 +27,11 @@ dnf5 install -y \
     python3-devel \
     python3-pip \
     python3-virtualenv \
-    podman-compose
+    podman-compose \
+    papirus-icon-theme \
+    rsms-inter-fonts \
+    jetbrains-mono-fonts-all \
+    plymouth-plugin-script
 
 # Visual Studio Code from Microsoft's official repository
 rpm --import https://packages.microsoft.com/keys/microsoft.asc
@@ -71,8 +75,24 @@ for defaults in /usr/share/plasma/look-and-feel/*/contents/defaults; do
     fi
 done
 
-### 5. Services
+### 5. Boot splash: the CR8OS Plymouth theme, baked into the initramfs
+plymouth-set-default-theme cr8os
+KERNEL_VERSION="$(rpm -q --queryformat='%{EVR}.%{ARCH}' kernel-core | head -n 1)"
+dracut --no-hostonly --kver "$KERNEL_VERSION" --reproducible --zstd -v --add ostree \
+    -f "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"
+chmod 0600 "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img"
+
+### 6. Login screen: CR8OS wallpaper on the SDDM Breeze theme (if SDDM is used)
+if [ -d /usr/share/sddm/themes/breeze ]; then
+    cat > /usr/share/sddm/themes/breeze/theme.conf.user <<'SDDM'
+[General]
+background=/usr/share/wallpapers/CR8OS/contents/images/3840x2160.svg
+type=image
+SDDM
+fi
+
+### 7. Services
 systemctl enable podman.socket
 
-### 6. Make the cr8 command executable
+### 8. Make the cr8 command executable
 chmod 0755 /usr/bin/cr8 /usr/libexec/cr8/assistant.py
